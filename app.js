@@ -63,13 +63,13 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v4',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v5',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
- '<p>'+btn('＋ 批次進貨','buy()','add')+'</p><small>點選類別調整庫存。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
+ '<p>'+btn('＋ 批次進貨','buy()','add')+'</p><small>點選類別查看入庫時間與進價。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
  (sorting?'':cards())
 }
-function detail(x){let ls=buys(x);return btn('移動分類','goBuy('+db.items.indexOf(x)+',true)')+'<details><summary>進貨明細 · '+ls.length+' 筆</summary>'+totals([x])+ls.map((l,k)=>'<div class=lot><b>'+(k===ls.length-1?'首次進貨':'補貨 '+(ls.length-1-k))+'</b>　'+esc(l.date)+'<br>'+money(l.price)+'／卷 × '+Number(l.n)+' 卷 · 每卷 '+Number(l.w)+' g<br>運費 '+money(l.sum-l.n*l.price)+'　結算 '+money(l.sum)+'<br>本批每克 '+(l.sum/(l.n*l.w)).toFixed(4)+' 元</div>').join('')+'</details></div>'}
+function detail(x){let ls=buys(x);return '<details><summary>進貨明細 · '+ls.length+' 筆</summary>'+totals([x])+ls.map((l,k)=>'<div class=lot><b>'+(k===ls.length-1?'首次進貨':'補貨 '+(ls.length-1-k))+'</b>　'+stamp(l)+'<br>'+money(l.price)+'／卷 × '+Number(l.n)+' 卷 · 每卷 '+Number(l.w)+' g<br>運費 '+money(l.sum-l.n*l.price)+'　結算 '+money(l.sum)+'<br>本批每克 '+(l.sum/(l.n*l.w)).toFixed(4)+' 元</div>').join('')+btn('移動分類','goBuy('+db.items.indexOf(x)+',true)')+'</details>'}
 let selected,model,openMode
 const meta=s=>(db.categories||[]).find(c=>c.title===s)||{}
 function cards(){
@@ -81,7 +81,7 @@ return '<button class="row tile" onclick="openCategory('+j+')"><img src="orange-
 }
 function panel(title,html,foot){
  let el=$('#sheet')
- el.innerHTML='<div class=cap></div><div class="row head">'+btn('取消','closeSheet()')+'<b>'+title+'</b>'+btn('儲存','commitSheet()','mini main')+'</div><div class=inside>'+html+'</div><div class=foot>'+foot+'</div>'
+ el.innerHTML='<div class=cap></div><div class="row head">'+btn(openMode==='view'?'關閉':'取消','closeSheet()')+'<b>'+title+'</b>'+ (openMode==='view'?'<span></span>':btn('儲存','commitSheet()','mini main'))+'</div><div class=inside>'+html+'</div><div class=foot>'+foot+'</div>'
  if(!el.open)el.showModal()
  $('.inside').scrollTop=0
 }
@@ -91,12 +91,18 @@ function openCategory(j=-1){
  let a=members(selected),sample=a.flatMap(buys)[0],m=meta(selected)
  model={title:selected||'',price:m.price??sample?.price??'',w:m.w??sample?.w??'',note:m.note||'',rows:a.map(x=>({...x,color:x.color||x.name,limit:x.limit||0}))}
  if(j<0)return editSheet()
- openMode='quick'
- panel('快速調整庫存','<h3>'+esc(selected)+'</h3>'+totals(a)+'<p><small>調整實際剩餘克數，沿用原均價。新購入請按「補貨」。</small></p>'+
- a.map((x,k)=>'<div class=spec><div class=row><b>'+esc(x.color||x.name)+'</b>'+btn('補貨','goBuy('+db.items.indexOf(x)+')')+'</div><div class="row steps">'+btn('＋10g','stepQty('+k+',10)')+btn('−','stepQty('+k+',-1)')+'<input aria-label="剩餘克數" type=number min=0 inputmode=decimal step=any id=q'+k+' value="'+x.qty+'" oninput="model.rows['+k+'].qty=this.value">'+btn('＋','stepQty('+k+',1)')+'</div>'+detail(x)+'</div>').join('')+
+ openMode='view'
+ panel('毛線入庫紀錄','<h3>'+esc(selected)+'</h3>'+totals(a)+a.map(lotCard).join('')+
  btn('＋ 新增毛線','addSpec()','add'),btn('編輯類別詳情　›','editSheet()','main'))
 }
-function stepQty(k,d){let x=model.rows[k];$('#q'+k).value=x.qty=g(Math.max(0,+x.qty+d))}
+function clock(){return new Date().toTimeString().slice(0,5)}
+function stamp(l){return esc(l.date)+(l.time?' '+esc(l.time):'')}
+function lotCard(x){
+ const l=buys(x).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]
+ return '<div class=spec><div class=row><b>'+esc(x.color||x.name)+'</b>'+btn('補貨','goBuy('+db.items.indexOf(x)+')')+'</div>'+
+ (l?'<div class=latest>最近入庫　'+stamp(l)+'<br><b>'+money(l.price)+'／卷</b> × '+Number(l.n)+' 卷<br>本批結算　'+money(l.sum)+'</div>':'<p>尚無入庫紀錄</p>')+
+ '<small>剩餘 '+g(x.qty)+' g　平均 '+x.avg.toFixed(4)+' 元／g</small>'+detail(x)+'</div>'
+}
 function goBuy(i,m=false){if(model.rows.some(r=>r.id&&+r.qty!==item(r.id).qty)&&!confirm('放棄未儲存的庫存調整？'))return;closeSheet();m?classify(i):buy(i)}
 function inputFor(obj,k,t,i,txt=false,ph=''){
  let path=i==null?'model':'model.rows['+i+']'
@@ -144,7 +150,7 @@ function commitSheet(del=false){
  if(!x){
  let price=+(r.price===''?model.price:r.price),w=+(r.w===''?model.w:r.w),n=+r.n
  x={id:crypto.randomUUID(),avg:price/w,qty:g(n*w)}
- db.items.push(x);db.log.unshift({kind:'buy',date:today(),name,id:x.id,w,n,price,sum:price*n,before:{qty:0,avg:0}})
+ db.items.push(x);db.log.unshift({kind:'buy',date:today(),time:clock(),name,id:x.id,w,n,price,sum:price*n,before:{qty:0,avg:0}})
  }else if(x.qty!==+r.qty){
  db.log.unshift({kind:'adjust',date:today(),name,id:x.id,old:x.qty,qty:+r.qty});x.qty=+r.qty
  }
@@ -175,8 +181,8 @@ function classify(i){
 }
 function buy(i,j){
  let x=db.items[i],s=x?group(x):groups()[j],sample=x||members(s)[0],l=sample&&buys(sample)[0]
- purchase={id:x?.id||'',color:x?.color||x?.name||'',date:today(),price:l?.price??meta(s).price??'',w:l?.w??meta(s).w??'',n:1,extra:0}
- form((x?'<h3>補貨 · '+esc(x.name)+'</h3>':seriesInput(s)+field('color','顏色／色號（多色用逗號分隔）',purchase,'','text')+'<small>例如 01 乳白、14 淺藍。每色同價同卷數，運費平均分攤。不同價格請分次登記。</small>')+field('date','進貨日期',purchase,'','date')+'<div class=grid>'+[['price','每卷實付（元）'],['w','每卷重量（g）'],['n','每色卷數'],['extra','整批運費分攤']].map(([k,t])=>field(k,t,purchase)).join('')+'</div>')
+ purchase={id:x?.id||'',color:x?.color||x?.name||'',date:today(),time:clock(),price:l?.price??meta(s).price??'',w:l?.w??meta(s).w??'',n:1,extra:0}
+ form((x?'<h3>補貨 · '+esc(x.name)+'</h3>':seriesInput(s)+field('color','顏色／色號（多色用逗號分隔）',purchase,'','text')+'<small>例如 01 乳白、14 淺藍。每色同價同卷數，運費平均分攤。不同價格請分次登記。</small>')+field('date','入庫日期',purchase,'','date')+field('time','入庫時間',purchase,'','time')+'<div class=grid>'+[['price','每卷實付（元）'],['w','每卷重量（g）'],['n','每色卷數'],['extra','整批運費分攤']].map(([k,t])=>field(k,t,purchase)).join('')+'</div>')
 }
 function receive(){
  let {id,color,date,price,w,n,extra,move}=purchase,x=item(id)
@@ -199,7 +205,7 @@ function receive(){
  if(!a){a={id:crypto.randomUUID(),series:s,color:c,name:title(c),avg:0,qty:0};db.items.push(a)}
  let before={...a}
  a.avg=(a.avg*a.qty+sum)/(a.qty+qty);a.qty=g(a.qty+qty)
- db.log.unshift({kind:'buy',date,id:a.id,name:a.name,price:+price,n:+n,w:+w,sum,before})
+ db.log.unshift({kind:'buy',date,time:purchase.time,id:a.id,name:a.name,price:+price,n:+n,w:+w,sum,before})
  }
  db.order=[...new Set([...(db.order||[]),...groups()])]
  sorting=false
