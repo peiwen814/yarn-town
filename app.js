@@ -1,9 +1,10 @@
+let editing=null
 paint(document.querySelector('canvas'))
 const $=s=>document.querySelector(s),key='yarn-town.v1',money=x=>'$'+x.toFixed(2),g=x=>+x.toFixed(5),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),blank=()=>({id:'',name:'',price:'',weight:'',use:''}),fresh=()=>({name:'',lines:[blank()],loss:0,zip:7,thread:1,parts:0,pack:2,misc:5,min:60,wage:200,markup:20,rate:0,fixed:0,sale:299})
 let db={draft:fresh(),items:[],log:[]},page=0,timer,raw
 function toast(s){$('#notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',3000)}
 try{raw=localStorage.getItem(key);if(raw)db=JSON.parse(raw)}catch{$('#status').textContent='無法讀取本機資料'}
-function save(){try{if(localStorage.getItem(key)!==raw){alert('其他頁面已更新，請重新整理');location.reload();return}let s=JSON.stringify(db);localStorage.setItem(key,s);raw=s}catch{$('#status').textContent='未儲存，請匯出備份';toast('儲存失敗，請先匯出備份')}}
+function save(){if(editing)return;try{if(localStorage.getItem(key)!==raw){alert('其他頁面已更新，請重新整理');location.reload();return}let s=JSON.stringify(db);localStorage.setItem(key,s);raw=s}catch{$('#status').textContent='未儲存，請匯出備份';toast('儲存失敗，請先匯出備份')}}
 const item=id=>db.items.find(x=>x.id===id),today=()=>new Date().toLocaleDateString('sv-SE'),btn=(t,fn,c='mini')=>'<button class="'+c+'" onclick="'+fn+'">'+t+'</button>',pair=(t,v)=>'<p class=row><span>'+t+'</span><b>'+v+'</b></p>',hero=(a,b,c,d)=>'<div class="hero row"><div><small>'+a+'</small><b>'+b+'</b></div><div><small>'+c+'</small><b>'+d+'</b></div></div>'
 function field(k,t,obj=db.draft,i='',type='number'){return '<label>'+t+'<input type="'+type+'" '+(type==='number'?'min="0" step="any" inputmode="decimal"':'')+' id="f'+i+k+'" value="'+esc(obj[k])+'" '+(obj===purchase?'oninput="purchase[this.dataset.k]=this.value" data-k="'+k+'"':'oninput="edit(this,\''+k+'\',\''+i+'\')"')+'></label>'}
 function edit(el,k,i){(i===''?db.draft:db.draft.lines[i])[k]=el.value;save();calc()}
@@ -11,9 +12,11 @@ function fields(list){return '<div class=grid>'+list.map(([k,t])=>field(k,t)).jo
 let purchase
 function options(id){return db.items.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===id?'selected':'')+'>'+esc(x.name)+' · '+g(x.qty)+'g</option>').join('')}
 function show(p=page){
+if(editing&&p!==0){if(!confirm('放棄尚未儲存的修改？'))return;endEdit()}
+
 if(page!==p){sorting=false;scrollTo(0,0)};page=p
-$('nav').innerHTML=['作品試算','毛線庫存','製作紀錄','我的小鎮'].map((t,i)=>btn('<svg viewBox="0 0 24 24"><path d="'+['M5 2H19V22H5Z M8 6H16V9H8Z M8 13H10M14 13H16M8 17H10M14 17H16','M3 8L12 3L21 8V18L12 22L3 18Z M3 8L12 13L21 8M12 13V22','M5 3H20V21H5ZM3 8H7M3 16H7M10 8H17M10 12H17M10 16H15','M2 11L12 2L22 11M5 9V21H19V9M10 21V14H14V21'][i]+'"/></svg>'+t,'show('+i+')',i===p?'active':'')).join('')
-$('main').innerHTML=[draftView,stock,historyView,settings][p]();if(!p)calc()
+$('nav').innerHTML=['作品試算','毛線庫存','製作成品','進貨紀錄','我的小鎮'].map((t,i)=>btn('<svg viewBox="0 0 24 24"><path d="'+['M5 2H19V22H5Z M8 6H16V9H8Z M8 13H10M14 13H16M8 17H10M14 17H16','M3 8L12 3L21 8V18L12 22L3 18Z M3 8L12 13L21 8M12 13V22','M3 9H21V21H3Z M2 6H22V9H2Z M12 6V21 M12 6Q2 5 8 2Q11 1 12 6Q13 1 16 2Q22 5 12 6','M5 3H20V21H5ZM3 8H7M3 16H7M10 8H17M10 12H17M10 16H15','M2 11L12 2L22 11M5 9V21H19V9M10 21V14H14V21'][i]+'"/></svg>'+t,'show('+i+')',i===p?'active':'')).join('')
+$('main').innerHTML=[draftView,stock,historyView,inventoryHistory,settings][p]();if(!p)calc()
 }
 function change(fn){fn();save();show()}
 function quick(i){
@@ -21,16 +24,16 @@ return '<div class=quick>'+db.items.slice(0,3).map((x,j)=>btn(esc(x.name),'selec
 }
 function selectLine(i,id){change(()=>db.draft.lines[i].id=id)}
 function draftView(){let d=db.draft
-return '<div id=summary></div><section><div class=row><h3>作品試算</h3>'+btn('＋ 新作品','resetDraft()')+'</div>'+field('name','作品名稱',d,'','text')+
-d.lines.map((l,i)=>'<div class=line><div class=row><b><i class=dot style="background:'+['#eb9582','#81b8c8','#d6ae60'][i%3]+'"></i>線材 '+(i+1)+'</b>'+(d.lines.length>1?btn('移除','change(()=>db.draft.lines.splice('+i+',1))'):'')+'</div><select aria-label="選擇線材" onchange="selectLine('+i+',this.value)"><option value="">手動輸入價格</option>'+options(l.id)+'</select>'+quick(i)+(l.id?'<small>庫存均價 '+item(l.id).avg.toFixed(4)+' 元／g</small>':field('name','線材名稱或色號',l,i,'text')+'<div class=grid>'+field('price','每卷價格（元）',l,i)+field('weight','每卷重量（g）',l,i)+'</div>')+'<div class=row>'+field('use','實際用量（g）',l,i)+'<b id=l'+i+'></b></div></div>').join('')+btn('＋ 新增一款毛線','change(()=>db.draft.lines.push(blank()))','add')+'<p><small>常用線材可先到「毛線庫存」記進貨，再從上方選用。</small></p></section>'+
+return '<div id=summary></div><section><div class=row><h3>'+(editing?'修改成品':'作品試算')+'</h3>'+(editing?btn('取消修改','endEdit()'):btn('＋ 新作品','resetDraft()'))+'</div>'+(editing?field('made','製作日期',d,'','date')+'<small>原線材沿用製作時單價，新增線材採目前均價。日期僅供記錄，扣庫存依原登記順序。</small>':'')+field('name','作品名稱',d,'','text')+
+d.lines.map((l,i)=>'<div class=line><div class=row><b><i class=dot style="background:'+['#eb9582','#81b8c8','#d6ae60'][i%3]+'"></i>線材 '+(i+1)+'</b>'+(d.lines.length>1?btn('移除','change(()=>db.draft.lines.splice('+i+',1))'):'')+'</div><select aria-label="選擇線材" onchange="selectLine('+i+',this.value)"><option value="">手動輸入價格</option>'+options(l.id)+'</select>'+quick(i)+(l.id?'<small>庫存均價 '+(editing?.prices.get(l.id)??item(l.id).avg).toFixed(4)+' 元／g</small>':field('name','線材名稱或色號',l,i,'text')+'<div class=grid>'+field('price','每卷價格（元）',l,i)+field('weight','每卷重量（g）',l,i)+'</div>')+'<div class=row>'+field('use','實際用量（g）',l,i)+'<b id=l'+i+'></b></div></div>').join('')+btn('＋ 新增一款毛線','change(()=>db.draft.lines.push(blank()))','add')+'<p><small>常用線材可先到「毛線庫存」記進貨，再從上方選用。</small></p></section>'+
 '<section><details><summary>配件、耗損與雜支</summary>'+fields([['loss','額外耗損 %'],['zip','拉鍊'],['thread','縫線'],['parts','五金與裝飾'],['pack','包裝'],['misc','其他雜支']])+'<small>耗損只加計成本。庫存依實際用量扣重，若已含線頭請填 0%。</small></details></section>'+
-'<section><h3>工時與售價</h3>'+fields([['sale','試賣價（元）'],['min','製作時間（分）'],['wage','時薪（元）'],['markup','成本加成 %'],['rate','通路抽成 %'],['fixed','固定手續費']])+'<div class=row>'+['現金','LINE Pay','蝦皮'].map((t,i)=>btn(t,'change(()=>db.draft.rate='+[0,2.31,7][i]+')')).join('')+'</div><small>費率為試算值，可自行修改。</small></section><section id=result></section>'+btn('完成作品並記錄用量','finish()','main')}
+'<section><h3>工時與售價</h3>'+fields([['sale','試賣價（元）'],['min','製作時間（分）'],['wage','時薪（元）'],['markup','成本加成 %'],['rate','通路抽成 %'],['fixed','固定手續費']])+'<div class=row>'+['現金','LINE Pay','蝦皮'].map((t,i)=>btn(t,'change(()=>db.draft.rate='+[0,2.31,7][i]+')')).join('')+'</div><small>費率為試算值，可自行修改。</small></section><section id=result></section>'+btn(editing?'儲存成品修改':'完成作品並記錄用量','finish()','main')}
 function resetDraft(){if(confirm('清除目前草稿？庫存和製作紀錄會保留。'))change(()=>db.draft=fresh())}
 function calc(){
 let d=db.draft,Y=0,G=0,need={},error='',v={}
 for(let k in fresh())if(!['name','lines'].includes(k)){v[k]=+d[k];if(!(v[k]>=0&&Number.isFinite(v[k])))error='請填寫有效的非負數'}
 let lines=d.lines.map((l,i)=>{
-let x=item(l.id),u=+l.use,a=x?x.avg:+l.price/+l.weight
+let x=item(l.id),u=+l.use,a=x?(editing?.prices.get(l.id)??x.avg):+l.price/+l.weight
 if(!Number.isFinite(a))a=0
 if(u<0||!Number.isFinite(u)||(!x&&u>0&&(l.price===''||+l.price<0||!(+l.weight>0))))error='請檢查每款線的價格、重量和用量'
 if(x&&u)need[x.id]=(need[x.id]||0)+u
@@ -48,6 +51,7 @@ return {error,G,lines,need,total,rec,profit:net-labor,base}
 function finish(){
 let z=calc(),d=db.draft
 if(z.error||!d.name.trim()||d.lines.some(l=>!(+l.use>0)))return alert(z.error||'請填作品名稱和每款線的用量')
+if(editing)return revise(editing.i,z)
 let msg=''
 for(let [id,q] of Object.entries(z.need)){let x=item(id);if(q>x.qty+1e-8)return alert(x.name+' 庫存不足，請先補貨');msg+='\n'+x.name+' −'+g(q)+'g'}
 if(confirm('儲存「'+d.name+'」？只扣庫存選取的線材。'+msg))change(()=>{
@@ -63,7 +67,7 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v6',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v7',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
  '<p>'+btn('＋ 批次進貨','buy()','add')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
@@ -251,7 +255,65 @@ if(l.kind==='buy'){Object.assign(item(l.id),{avg:l.before.avg,qty:l.before.qty})
 else if(l.kind==='adjust')item(l.id).qty=l.old;else for(let [id,q] of Object.entries(l.need))item(id).qty=g(item(id).qty+q)
 db.log.shift()})}
 function reuse(i){if(db.log[i].d.lines.some(l=>l.id&&!item(l.id)))return alert('請先還原作品使用的毛線');if(confirm('以這份紀錄取代草稿？庫存線材會套用最新均價。'))change(()=>{db.draft=structuredClone(db.log[i].d);page=0;scrollTo(0,0)})}
-function historyView(){return '<section><div class=row><h3>製作與進貨紀錄</h3>'+(db.log.length?btn('撤銷最近一筆','undo()'):'')+'</div>'+(!db.log.length?'還沒有紀錄。完成作品或登記進貨後會出現在這裡。':'')+db.log.map((l,i)=>'<div class=line><small>'+esc(l.date)+' · '+(l.kind==='buy'?'進貨':l.kind==='adjust'?'盤點':'作品')+'</small>'+(l.kind==='adjust'?pair(esc(l.name),Number(l.old)+' → '+Number(l.qty)+' g'):l.kind==='buy'?pair(esc(l.name)+' ＋'+g(l.n*l.w)+' g',money(l.sum)):pair(esc(l.d.name),money(l.total))+'<details><summary>成本明細與再次製作</summary>'+l.lines.map(a=>pair(esc(a.name)+' '+g(a.u)+'g',money(a.u*a.a))).join('')+pair('含雜支、不含人工',money(l.base))+pair('製作時間',+l.d.min+' 分')+pair('試賣價',money(+l.d.sale))+pair('預估利潤',money(l.profit))+btn('套用至試算','reuse('+i+')')+'</details>')+'</div>').join('')+'</section>'}
+function historyView(){
+ const works=db.log.filter(l=>l.kind==='work')
+ return hero('製作成品',works.length+' 件','含人工總成本',money(sumBy(works,l=>l.total)))+
+ (works.length?db.log.map((l,i)=>{
+ if(l.kind!=='work')return ''
+ const d=l.d
+ return '<section class=product><details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g　·　成本 <b>'+money(l.total)+'</b></small></summary>'+
+ '<h3>線材明細</h3>'+l.lines.map(a=>pair(esc(a.name)+' · '+g(a.u)+' g',money(a.u*a.a))).join('')+
+ pair('額外耗損',+d.loss+'%')+[['拉鍊','zip'],['縫線','thread'],['五金與裝飾','parts'],['包裝','pack'],['其他雜支','misc']].map(([t,k])=>pair(t,money(+d[k]))).join('')+
+ pair('材料與雜支',money(l.base))+pair('人工 · '+Number(d.min)+' 分',money(l.total-l.base))+pair('試賣價',money(+d.sale))+pair('通路費用',money(d.sale*d.rate/100+Number(d.fixed)))+pair('預估利潤',money(l.profit))+
+ '<div class=row>'+btn('修改','editWork('+i+')','main')+btn('刪除','revise('+i+')','remove')+'</div><p>'+btn('套用至試算','reuse('+i+')','add')+'</p></details></section>'
+ }).join(''):'<section>還沒有成品。到作品試算完成第一件作品，就會出現在這裡。<p>'+btn('前往作品試算','show(0)','main')+'</p></section>')
+}
+function inventoryHistory(){
+ const rows=db.log.map(l=>l.kind==='work'?'':'<div class=line><small>'+stamp(l)+' · '+(l.kind==='buy'?'進貨':'盤點')+'</small>'+(l.kind==='adjust'?pair(esc(l.name),Number(l.old)+' → '+Number(l.qty)+' g'):pair(esc(l.name)+' ＋'+g(l.n*l.w)+' g',money(l.sum)))+'</div>').join('')
+ return '<section><div class=row><h3>進貨紀錄</h3>'+(db.log.length&&db.log[0].kind!=='work'?btn('撤銷最近一筆','undo()'):'')+'</div>'+(rows||'目前尚無進貨紀錄。')+'</section>'
+}
+function editWork(i){
+ const l=db.log[i]
+ if(l.d.lines.some(a=>a.id&&!item(a.id)))return alert('請先還原已刪除的毛線')
+ editing={i,original:db.draft,prices:new Map(l.d.lines.map((a,j)=>[a.id,l.lines[j].a]))}
+ db.draft={...structuredClone(l.d),made:l.date}
+ page=0;show();scrollTo(0,0)
+}
+function endEdit(){
+ db.draft=editing.original;editing=null;page=2;show();scrollTo(0,0)
+}
+function revise(i,z){
+ const log=structuredClone(db.log),old=log[i],pending=[]
+ if(z&&!db.draft.made)return alert('請填寫製作日期')
+ if(!z&&!confirm('刪除「'+old.d.name+'」並回補用線？後續若有盤點，以盤點重量為準。此操作無法復原。'))return
+ for(const id of new Set([...Object.keys(old.need),...Object.keys(z?.need||{})])){
+  const diff=(old.need[id]||0)-(z?.need[id]||0)
+  if(!diff)continue
+  const x=item(id)
+  if(!x)return alert('請先還原已刪除的毛線')
+  let {qty,avg}=x
+  // Undo later events on a copy to recover stock immediately after this work.
+  for(let j=0;j<i;j++){
+   const a=log[j]
+   if(a.kind==='buy'&&a.id===id){qty=a.before.qty;avg=a.before.avg}
+   else if(a.kind==='adjust'&&a.id===id)qty=a.old
+   else if(a.kind==='work')qty=g(qty+(a.need[id]||0))
+  }
+  qty=g(qty+diff)
+  if(qty<0)return alert(x.name+' 在製作當時庫存不足，請確認用量。')
+  const state=replay(log,x,i-1,qty,avg)
+  if(!state)return
+  pending.push([x,state])
+ }
+ if(z){
+  const {made,...d}=db.draft
+  log[i]={...old,...z,date:made,d}
+ }else log.splice(i,1)
+ for(const [x,state] of pending)Object.assign(x,state)
+ db.log=log
+ if(z)endEdit()
+ save();show();toast(z?'成品已更新':'已刪除成品並重算庫存')
+}
 function settings(){return '<section><h3>本機資料</h3>草稿、庫存與紀錄只存於這台裝置的瀏覽器。請固定從主畫面使用，清除網站資料、換機或變更網址前請先備份。<p>'+btn('匯出備份','backup()','main')+'</p><label>從備份還原<input type=file accept=".json" onchange="restore(this.files[0])"></label></section><section><h3>使用小抄</h3>先在庫存輸入毛線品牌與色號。調整排序後，前三個顏色會出現在試算快捷鍵。每色獨立計價，系列均價僅供參考。補貨請點同一款旁邊的「補貨」，均價依登記順序計算。<p>平均每克成本＝（剩餘成本＋這批實付總額）÷ 合計重量。</p>手動輸入只供試算，不會自動建立庫存。完成時只扣已選取的庫存線材。<p>建議售價＝［完整成本 ×（1＋成本加成率）＋固定費］÷（1－通路抽成率）。</p>金額以新台幣計算，顯示到小數第二位。預設的配件、工時及費率均可調整。</section>'}
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='毛線小鎮-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 async function restore(f){if(!f)return;try{let x=JSON.parse(await f.text())
@@ -289,7 +351,14 @@ function applyLot(i,patch){
  let {qty,avg}=l.before
  if(patch)Object.assign(l,patch)
  else log.splice(i,1)
- for(let j=patch?i:i-1;j>=0;j--){
+ const state=replay(log,x,patch?i:i-1,qty,avg)
+ if(!state)return
+ db.log=log
+ Object.assign(x,state)
+ save();show();backToLot(x)
+}
+function replay(log,x,start,qty,avg){
+ for(let j=start;j>=0;j--){
   const a=log[j]
   if(a.kind==='buy'&&a.id===x.id){
    Object.assign(a.before,{qty,avg})
@@ -301,7 +370,5 @@ function applyLot(i,patch){
   }else if(a.kind==='work')qty=g(qty-(a.need[x.id]||0))
   if(qty<0||!Number.isFinite(qty+avg))return alert('這項變更會讓庫存不足或成本異常，已保留原紀錄。')
  }
- db.log=log
- Object.assign(x,{qty,avg})
- save();show();backToLot(x)
+ return {qty,avg}
 }
