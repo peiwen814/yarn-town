@@ -12,11 +12,11 @@ function fields(list){return '<div class=grid>'+list.map(([k,t])=>field(k,t)).jo
 let purchase
 function options(id){return db.items.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===id?'selected':'')+'>'+esc(x.name)+' · '+g(x.qty)+'g</option>').join('')}
 function show(p=page){
-if(editing&&p!==0){if(!confirm('放棄尚未儲存的修改？'))return;endEdit()}
+if(busy)return;if(editing&&p!==0){if(!confirm('放棄尚未儲存的修改？'))return;endEdit()}
 
 if(page!==p){sorting=false;scrollTo(0,0)};page=p
 $('nav').innerHTML=['作品試算','毛線庫存','製作成品','進貨紀錄','我的小鎮'].map((t,i)=>btn('<svg viewBox="0 0 24 24"><path d="'+['M5 2H19V22H5Z M8 6H16V9H8Z M8 13H10M14 13H16M8 17H10M14 17H16','M3 8L12 3L21 8V18L12 22L3 18Z M3 8L12 13L21 8M12 13V22','M3 9H21V21H3Z M2 6H22V9H2Z M12 6V21 M12 6Q2 5 8 2Q11 1 12 6Q13 1 16 2Q22 5 12 6','M5 3H20V21H5ZM3 8H7M3 16H7M10 8H17M10 12H17M10 16H15','M2 11L12 2L22 11M5 9V21H19V9M10 21V14H14V21'][i]+'"/></svg>'+t,'show('+i+')',i===p?'active':'')).join('')
-$('main').innerHTML=[draftView,stock,historyView,inventoryHistory,settings][p]();if(!p)calc()
+$('main').innerHTML=[draftView,stock,historyView,inventoryHistory,settings][p]();if(!p)calc();refreshPhotos()
 }
 function change(fn){fn();save();show()}
 function quick(i){
@@ -56,7 +56,7 @@ let msg=''
 for(let [id,q] of Object.entries(z.need)){let x=item(id);if(q>x.qty+1e-8)return alert(x.name+' 庫存不足，請先補貨');msg+='\n'+x.name+' −'+g(q)+'g'}
 if(confirm('儲存「'+d.name+'」？只扣庫存選取的線材。'+msg))change(()=>{
 for(let [id,q] of Object.entries(z.need))item(id).qty=Math.max(0,g(item(id).qty-q))
-db.log.unshift({kind:'work',date:today(),d,...z});db.draft={...d,name:'',lines:[blank()]};page=2;scrollTo(0,0)})
+db.log.unshift({kind:'work',workId:uid(),date:today(),d,...z});db.draft={...d,name:'',lines:[blank()]};page=2;scrollTo(0,0)})
 }
 let sorting=false
 const group=x=>x.series||'未分類', groups=()=>[...new Set([...(db.order||[]),...db.items.map(group)])], members=s=>db.items.filter(x=>group(x)===s)
@@ -67,7 +67,7 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v8',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v9',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
  '<p>'+btn('＋ 批次進貨','buy()','add')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
@@ -257,11 +257,11 @@ db.log.shift()})}
 function reuse(i){if(db.log[i].d.lines.some(l=>l.id&&!item(l.id)))return alert('請先還原作品使用的毛線');if(confirm('以這份紀錄取代草稿？庫存線材會套用最新均價。'))change(()=>{db.draft=structuredClone(db.log[i].d);page=0;scrollTo(0,0)})}
 function historyView(){
  const works=db.log.filter(l=>l.kind==='work')
- return hero('製作成品',works.length+' 件','含人工總成本',money(sumBy(works,l=>l.total)))+
+ return hero('製作成品',works.length+' 件','含人工總成本',money(sumBy(works,l=>l.total)))+(works.length?'<small class=hint>點照片可放大或更換，點作品名稱看明細。</small>':'')+
  (works.length?db.log.map((l,i)=>{
  if(l.kind!=='work')return ''
  const d=l.d
- return '<section class=product><details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g</small><span class="row cash">材料＋雜支<strong>'+money(l.base)+'</strong></span><small class=row>含人工總成本<b>'+money(l.total)+'</b></small></summary>'+
+ return '<section class=product>'+photoHead(l,i)+'<details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g</small><span class="row cash">材料＋雜支<strong>'+money(l.base)+'</strong></span><small class=row>含人工總成本<b>'+money(l.total)+'</b></small></summary>'+
  '<h3>材料與雜支明細</h3>'+l.lines.map(a=>pair(esc(a.name)+' · '+g(a.u)+' g',money(a.u*a.a))).join('')+
  pair('額外耗損',+d.loss+'%')+[['拉鍊','zip'],['縫線','thread'],['五金與裝飾','parts'],['包裝','pack'],['其他雜支','misc']].map(([t,k])=>pair(t,money(+d[k]))).join('')+
  '<div class="costBand supplies">'+pair('材料＋雜支小計',money(l.base))+'</div>'+
@@ -288,7 +288,7 @@ function endEdit(){
 function revise(i,z){
  const log=structuredClone(db.log),old=log[i],pending=[]
  if(z&&!db.draft.made)return alert('請填寫製作日期')
- if(!z&&!confirm('刪除「'+old.d.name+'」並回補用線？後續若有盤點，以盤點重量為準。此操作無法復原。'))return
+ if(!z&&!confirm('刪除「'+old.d.name+'」及其照片並回補用線？後續若有盤點，以盤點重量為準。此操作無法復原。'))return
  for(const id of new Set([...Object.keys(old.need),...Object.keys(z?.need||{})])){
   const diff=(old.need[id]||0)-(z?.need[id]||0)
   if(!diff)continue
@@ -315,14 +315,164 @@ function revise(i,z){
  for(const [x,state] of pending)Object.assign(x,state)
  db.log=log
  if(z)endEdit()
- save();show();toast(z?'成品已更新':'已刪除成品並重算庫存')
+ save();if(!z&&raw===JSON.stringify(db))cleanPhoto(old.photo);show();toast(z?'成品已更新':'已刪除成品並重算庫存')
 }
-function settings(){return '<section><h3>本機資料</h3>草稿、庫存與紀錄只存於這台裝置的瀏覽器。請固定從主畫面使用，清除網站資料、換機或變更網址前請先備份。<p>'+btn('匯出備份','backup()','main')+'</p><label>從備份還原<input type=file accept=".json" onchange="restore(this.files[0])"></label></section><section><h3>使用小抄</h3>先在庫存輸入毛線品牌與色號。調整排序後，前三個顏色會出現在試算快捷鍵。每色獨立計價，系列均價僅供參考。補貨請點同一款旁邊的「補貨」，均價依登記順序計算。<p>平均每克成本＝（剩餘成本＋這批實付總額）÷ 合計重量。</p>手動輸入只供試算，不會自動建立庫存。完成時只扣已選取的庫存線材。<p>建議售價＝［完整成本 ×（1＋成本加成率）＋固定費］÷（1－通路抽成率）。</p>金額以新台幣計算，顯示到小數第二位。預設的配件、工時及費率均可調整。</section>'}
-function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='毛線小鎮-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-async function restore(f){if(!f)return;try{let x=JSON.parse(await f.text())
+function settings(){return '<section><h3>本機資料統計</h3><div id=sizes></div>草稿、庫存與紀錄只存於這台裝置的瀏覽器。請固定從主畫面使用，清除網站資料、換機或變更網址前請先備份。<p>'+btn('一般備份 · 不含照片','backup()')+'</p><p>'+btn('完整備份 · 含照片','backup(true)','main')+'</p><label><small>換手機請選完整備份。一般備份只能沿用本機仍有的對應照片。</small>從備份還原（JSON 或 ytown）<input type=file onchange="restore(this.files[0])"></label></section><section><h3>使用小抄</h3>先在庫存輸入毛線品牌與色號。調整排序後，前三個顏色會出現在試算快捷鍵。每色獨立計價，系列均價僅供參考。補貨請點同一款旁邊的「補貨」，均價依登記順序計算。<p>平均每克成本＝（剩餘成本＋這批實付總額）÷ 合計重量。</p>手動輸入只供試算，不會自動建立庫存。完成時只扣已選取的庫存線材。<p>建議售價＝［完整成本 ×（1＋成本加成率）＋固定費］÷（1－通路抽成率）。</p>金額以新台幣計算，顯示到小數第二位。預設的配件、工時及費率均可調整。</section>'}
+const worksOf=data=>data.log.filter(l=>l.kind==='work')
+const uid=()=>crypto.randomUUID()
+let photoDB,urls=[],viewToken=0,busy=false
+function photos(){
+ if(!photoDB)photoDB=new Promise((resolve,reject)=>{
+  const r=indexedDB.open('yarn-town.images.'+location.pathname.replace(/index\.html$/,''),1)
+  r.onupgradeneeded=()=>r.result.createObjectStore('photos')
+  r.onerror=()=>reject(r.error)
+  r.onsuccess=()=>resolve(r.result)
+ })
+ return photoDB
+}
+async function storePhoto(id,blob){
+ const base=await photos()
+ return new Promise((resolve,reject)=>{
+  const tx=base.transaction('photos',blob===undefined?'readonly':'readwrite'),s=tx.objectStore('photos')
+  const r=blob===undefined?s.get(id):blob===null?s.delete(id):s.put(blob,id)
+  tx.oncomplete=()=>resolve(r.result)
+  tx.onabort=()=>reject(tx.error)
+ })
+}
+function cleanPhoto(id){
+ if(id&&!worksOf(db).some(l=>l.photo===id))storePhoto(id,null).catch(()=>toast('照片清理失敗'))
+}
+function photoHead(l,i){
+ return '<button class="pic" aria-label="查看或新增成品照片" onclick="picture('+i+')"><img alt="" id="thumb'+i+'" src="orange-180.png"><span>'+(l.photo?'放大':'＋ 照片')+'</span></button>'
+}
+function refreshPhotos(){
+ const token=++viewToken
+ urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
+ if(page===4)stats(token)
+ if(page!==2)return
+ db.log.forEach(async(l,i)=>{
+  if(l.kind!=='work'||!l.photo)return
+  try{
+   const b=await storePhoto(l.photo)
+   if(token!==viewToken)return
+   if(!b)throw Error()
+   const u=URL.createObjectURL(b);urls.push(u);$('#thumb'+i).src=u
+  }catch{if(token===viewToken)$('#thumb'+i).nextElementSibling.textContent='補照片'}
+ })
+}
+function picture(i){
+ const l=db.log[i],img=$('#thumb'+i),has=img.src.startsWith('blob:')
+ $('#viewer').innerHTML='<div class=row><b>'+esc(l.d.name)+'</b>'+btn('關閉',"if(!busy)document.getElementById('viewer').close()".replaceAll("'",'&quot;'))+'</div>'+
+ '<img class=preview alt="成品照片" src="'+esc(img.src)+'"><small>'+(has?'每件成品一張，原始照片留在手機相簿。':'選擇照片後會自動壓縮，只儲存在這台裝置。')+'</small>'+
+ '<div class=row>'+['相簿','拍照'].map((a,j)=>'<label class=pick>'+(j?'拍照':has?'更換照片':'選擇照片')+'<input type=file accept="image/*" '+(j?'capture="environment"':'')+' onchange="setPicture('+i+',this.files[0]);this.value=&quot;&quot;"></label>').join('')+'</div>'+
+ (l.photo?btn('移除照片','setPicture('+i+',null)','danger'):'')+'<small id=progress role=status></small>'
+ $('#viewer').showModal()
+}
+async function compress(file){
+ const img=new Image(),url=URL.createObjectURL(file)
+ try{
+  img.src=url;await img.decode()
+  const c=document.createElement('canvas')
+  let scale=Math.min(1,800/Math.max(img.naturalWidth,img.naturalHeight))
+  for(let n=0;n<12;n++){
+   c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale))
+   const ctx=c.getContext('2d')
+   ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height)
+   const encode=t=>new Promise(resolve=>c.toBlob(resolve,t,n ? .75 : .8))
+   let b=await encode('image/webp')
+   if(b?.type!=='image/webp')b=await encode('image/jpeg')
+   if(!b)throw Error()
+   if(b.size<=100000)return b
+   scale*=.84
+  }
+  throw Error()
+ }finally{URL.revokeObjectURL(url)}
+}
+async function setPicture(i,file){
+ if(busy||file===undefined||(!file&&!confirm('移除這張成品照片？手機相簿的原圖會保留。')))return
+ const l=db.log[i],prev=l.photo,id=file?uid():null
+ busy=true;$('#progress').textContent='處理中…'
+ try{
+  if(file)await storePhoto(id,await compress(file))
+  if(db.log[i]!==l||localStorage.getItem(key)!==raw)throw Error()
+  const next=structuredClone(db);next.log[i].photo=id
+  const s=JSON.stringify(next);localStorage.setItem(key,s);raw=s;db=next
+  $('#viewer').close();cleanPhoto(prev)
+  const el=$('#thumb'+i);el.src='orange-180.png';el.nextElementSibling.textContent=id?'放大':'＋ 照片'
+  refreshPhotos();toast(id?'已儲存照片':'已移除照片')
+ }catch{cleanPhoto(id);$('#progress').textContent='未儲存，請確認手機空間或改用 JPG 照片。'}
+ finally{busy=false}
+}
+function sizeText(n){return n>=1e6?(n/1e6).toFixed(2)+' MB':(n/1000).toFixed(1)+' KB'}
+async function bundle(data){
+ const files=[],index=[]
+ for(const w of worksOf(data)){
+  if(!w.photo)continue
+  const b=await storePhoto(w.photo)
+  if(!b)throw Error('missing')
+  files.push(b);index.push([w.photo,b.type,b.size])
+ }
+ const header=new Blob([JSON.stringify({format:'yarn9',data,index})])
+ return {count:files.length,bytes:sumBy(files,b=>b.size),full:new Blob(['YT09'+String(header.size).padStart(8,'0'),header,...files],{type:'application/octet-stream'})}
+}
+function plain(data){return new Blob([JSON.stringify(data)],{type:'application/json'})}
+async function stats(token){
+ const s=$('#sizes')
+ s.innerHTML=pair('成品數量',worksOf(db).length+' 件')+pair('一般備份',sizeText(plain(db).size))
+ try{
+  const b=await bundle(db)
+  if(token===viewToken)s.innerHTML+=pair('成品照片',b.count+' 張 · '+sizeText(b.bytes))+pair('完整備份',sizeText(b.full.size))
+ }catch{s.innerHTML+='<small>有照片無法讀取，請重新選取後再完整備份。</small>'}
+}
+async function backup(full=false){
+ try{
+  const data=structuredClone(db),blob=full?(await bundle(data)).full:plain(data)
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob)
+  a.download='毛線小鎮-v9-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }catch{alert('備份未完成，請確認照片能正常讀取。')}
+}
+async function unpack(f){
+ const start=await f.slice(0,12).text()
+ if(!start.startsWith('YT09'))return {data:JSON.parse(await f.text())}
+ let p=12+Number(start.slice(4))
+ const {format,data,index}=JSON.parse(await f.slice(12,p).text())
+ if(format!=='yarn9')throw Error()
+ const files=new Map()
+ for(const [id,type,n] of index){
+  if(!['image/webp','image/jpeg'].includes(type)||!Number.isSafeInteger(n)||n<1||n>100000)throw Error()
+  files.set(id,f.slice(p,p+n,type));p+=n
+ }
+ if(p!==f.size)throw Error()
+ return {data,files}
+}
+async function restore(f){if(!f)return;try{const {data:x,files}=await unpack(f)
 if(!Array.isArray(x.categories||[])||!Array.isArray(x.order||[])||!(x.bin||[]).every(a=>/^[a-f0-9-]+$/.test(a.id)&&Number.isFinite(a.qty)&&Number.isFinite(a.avg))||!Array.isArray(x.log)||!x.draft.lines.length||!x.items.every(a=>/^[a-f0-9-]+$/.test(a.id)&&Number.isFinite(a.avg)&&a.avg>=0&&Number.isFinite(a.qty)&&a.qty>=0)||!x.draft.lines.every(l=>!l.id||x.items.some(a=>a.id===l.id))||!x.log.every(l=>l.kind==='buy'?Number.isFinite(l.sum)&&Number.isFinite(l.price):l.kind==='adjust'?Number.isFinite(l.old)&&Number.isFinite(l.qty):l.kind==='work'&&[l.total,l.profit,l.base,...l.lines.map(a=>a.u)].every(Number.isFinite)))throw Error()
-if(confirm('以備份覆蓋本機資料？共 '+x.items.length+' 款毛線、'+x.log.length+' 筆紀錄。'))change(()=>{db=x;sorting=false;page=0})
-}catch{alert('無法讀取，請選擇毛線小鎮匯出的備份')}}
+const old=worksOf(db),rows=worksOf(x),staged=[];if(rows.some(w=>!w.d||!Array.isArray(w.d.lines)||!w.need))throw Error()
+if(!confirm((files?'完整備份含 '+files.size+' 張照片。':'一般備份不含照片，只會沿用相同成品的本機照片。')+'將覆蓋目前資料，未列入備份的作品及照片會移除。確定還原 '+rows.length+' 件成品及 '+x.items.length+' 款毛線？'))return
+try{
+ for(const w of rows){
+  w.workId ||= uid()
+  if(files&&w.photo){
+   const b=files.get(w.photo)
+   if(!b)throw Error()
+   const id=uid();await storePhoto(id,b);staged.push(id);w.photo=id
+  }else if(!files){
+   const prev=old.find(l=>l.workId===w.workId)
+   w.photo=prev?.photo||null
+  }
+ }
+ const s=JSON.stringify(x)
+ if(localStorage.getItem(key)!==raw)throw Error()
+ localStorage.setItem(key,s);raw=s;db=x
+}catch(e){staged.forEach(cleanPhoto);throw e}
+old.forEach(l=>cleanPhoto(l.photo))
+sorting=false;show(4);toast('已還原備份')
+}catch{alert('還原失敗，請確認備份檔及手機剩餘空間。')}}
+if(worksOf(db).some(l=>!l.workId)){
+ worksOf(db).forEach(l=>l.workId ||= uid())
+ save()
+}
 show()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('離線功能未啟用'))
 
