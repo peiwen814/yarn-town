@@ -67,7 +67,7 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v7',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v8',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
  '<p>'+btn('＋ 批次進貨','buy()','add')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
@@ -261,10 +261,13 @@ function historyView(){
  (works.length?db.log.map((l,i)=>{
  if(l.kind!=='work')return ''
  const d=l.d
- return '<section class=product><details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g　·　成本 <b>'+money(l.total)+'</b></small></summary>'+
- '<h3>線材明細</h3>'+l.lines.map(a=>pair(esc(a.name)+' · '+g(a.u)+' g',money(a.u*a.a))).join('')+
+ return '<section class=product><details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g</small><span class="row cash">材料＋雜支<strong>'+money(l.base)+'</strong></span><small class=row>含人工總成本<b>'+money(l.total)+'</b></small></summary>'+
+ '<h3>材料與雜支明細</h3>'+l.lines.map(a=>pair(esc(a.name)+' · '+g(a.u)+' g',money(a.u*a.a))).join('')+
  pair('額外耗損',+d.loss+'%')+[['拉鍊','zip'],['縫線','thread'],['五金與裝飾','parts'],['包裝','pack'],['其他雜支','misc']].map(([t,k])=>pair(t,money(+d[k]))).join('')+
- pair('材料與雜支',money(l.base))+pair('人工 · '+Number(d.min)+' 分',money(l.total-l.base))+pair('試賣價',money(+d.sale))+pair('通路費用',money(d.sale*d.rate/100+Number(d.fixed)))+pair('預估利潤',money(l.profit))+
+ '<div class="costBand supplies">'+pair('材料＋雜支小計',money(l.base))+'</div>'+
+ '<div class="costBand hours">'+pair('人工費用',money(l.total-l.base))+'<small>製作 '+Number(d.min)+' 分鐘 · 時薪 '+money(+d.wage)+'</small>'+pair('含人工總成本',money(l.total))+'</div>'+
+ '<div class=sales>'+pair('試賣價',money(+d.sale))+pair('通路費用',money(d.sale*d.rate/100+Number(d.fixed)))+'</div>'+
+ '<div class="costBand earnings'+(l.profit<0?' deficit':'')+'">'+pair(l.profit<0?'預估虧損':'預估利潤',money(Math.abs(l.profit)))+'<small>已扣除材料、雜支、人工與通路費用</small></div>'+
  '<div class=row>'+btn('修改','editWork('+i+')','main')+btn('刪除','revise('+i+')','remove')+'</div><p>'+btn('套用至試算','reuse('+i+')','add')+'</p></details></section>'
  }).join(''):'<section>還沒有成品。到作品試算完成第一件作品，就會出現在這裡。<p>'+btn('前往作品試算','show(0)','main')+'</p></section>')
 }

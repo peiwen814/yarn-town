@@ -23,7 +23,21 @@ dialog .danger{background:#ffe3dc;color:#9a392f}.spec label{font-weight:bold}
 #sheet .totals b{font-size:16px;color:#245746}
 .latest{margin:10px 0;padding:10px;background:#f4f7ec;border-radius:12px;font-size:15px}
 .latest b{font-size:19px;color:#215947}.spec summary{margin-top:8px}
-.tile .openCard{flex:1;background:transparent;border:0;text-align:left;padding:0;font-size:18px}.tile .grip{flex:none;cursor:grab;-webkit-user-select:none}.lotOps{margin-top:10px;justify-content:flex-end}.lotOps .mini{min-width:72px}.tile.target{outline-offset:4px}.tile.moving{background:#ffe5bd}nav{gap:2px;padding-inline:4px}nav button{font-size:clamp(12px,3.5vw,14px)}.product summary{cursor:pointer;overflow-wrap:anywhere}.product summary b{color:#994e38}.product .row{flex-wrap:wrap}.product button{flex:1;width:auto}.product .remove{color:#963929;background:#ffe6df}.product summary small{display:block;margin-top:5px}</style>
+.tile .openCard{flex:1;background:transparent;border:0;text-align:left;padding:0;font-size:18px}.tile .grip{flex:none;cursor:grab;-webkit-user-select:none}.lotOps{margin-top:10px;justify-content:flex-end}.lotOps .mini{min-width:72px}.tile.target{outline-offset:4px}.tile.moving{background:#ffe5bd}nav{gap:2px;padding-inline:4px}nav button{font-size:clamp(12px,3.5vw,14px)}.product summary{cursor:pointer;overflow-wrap:anywhere}.product summary b{color:#994e38}.product .row{flex-wrap:wrap}.product button{flex:1;width:auto}.product .remove{color:#963929;background:#ffe6df}.product summary small{display:block;margin-top:5px}
+.product summary small.row{display:flex;padding:0 10px}
+.product .cash,.product .costBand{padding:10px 12px;border-radius:12px;margin:10px 0;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.product .cash,.product .supplies{background:#fff0ce;color:#794511}
+.product .hours{background:#e7effc;color:#294e78}
+.product .costBand .row{margin:0;color:inherit}
+.product .costBand b,.product .costBand small{color:inherit}
+.product .costBand small{font-size:13px;font-weight:500;display:block;margin-top:4px}
+.product .hours .row:last-child,.product .sales{border-top:1px dashed #99a9ae;padding-top:9px;margin-top:10px}
+.product .sales .row{margin:4px 0}
+.product .earnings{background:#225e50;color:white;margin-bottom:18px}
+.product .earnings b{font-size:22px}
+.product .deficit{background:#923b30}
+.product .row span{overflow-wrap:anywhere}
+</style>
 <header><strong>毛線小鎮</strong><small id=status>✿　儲存在本機</small></header>
 <canvas width=240 height=74></canvas><dialog id=sheet></dialog><main></main><nav></nav><div id=notice role=status></div>
 <script src=art.js></script><script src=app.js></script></html>
