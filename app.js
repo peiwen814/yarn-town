@@ -67,10 +67,10 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v9',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v10',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
- '<p>'+btn('＋ 批次進貨','buy()','add')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
+ '<p>'+btn('＋ 批次進貨','buy()','add')+(db.items.length?btn('庫存校正','correctStock()','fixStock'):'')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
  (sorting?'':cards())
 }
 function detail(x){let ls=buys(x);return '<details><summary>進貨明細 · '+ls.length+' 筆</summary>'+totals([x])+ls.map((l,k)=>'<div class=lot><b>'+(k===ls.length-1?'首次進貨':'補貨 '+(ls.length-1-k))+'</b>　'+stamp(l)+'<br>'+money(l.price)+'／卷 × '+Number(l.n)+' 卷 · 每卷 '+Number(l.w)+' g<br>運費 '+money(l.sum-l.n*l.price)+'　結算 '+money(l.sum)+'<br>本批每克 '+(l.sum/(l.n*l.w)).toFixed(4)+' 元<div class="row lotOps">'+btn('修改','editLot('+db.log.indexOf(l)+')')+btn('刪除','applyLot('+db.log.indexOf(l)+',null)','mini danger')+'</div></div>').join('')+btn('移動分類','goBuy('+db.items.indexOf(x)+',true)')+'</details>'}
@@ -89,7 +89,7 @@ function panel(title,html,foot){
  if(!el.open)el.showModal()
  $('.inside').scrollTop=0
 }
-function closeSheet(){if(openMode==='lot')return backToLot(item(db.log[lotIndex].id));$('#sheet').close()}
+function closeSheet(){if(openMode==='correct')return leaveCorrection();if(openMode==='lot')return backToLot(item(db.log[lotIndex].id));$('#sheet').close()}
 function openCategory(j=-1){
  selected=groups()[j]
  let a=members(selected),sample=a.flatMap(buys)[0],m=meta(selected)
@@ -105,7 +105,7 @@ function lotCard(x){
  const l=buys(x).slice().sort((a,b)=>stamp(b).localeCompare(stamp(a)))[0]
  return '<div class=spec><div class=row><b>'+esc(x.color||x.name)+'</b>'+btn('補貨','goBuy('+db.items.indexOf(x)+')')+'</div>'+
  (l?'<div class=latest>最近入庫　'+stamp(l)+'<br><b>'+money(l.price)+'／卷</b> × '+Number(l.n)+' 卷<br>本批結算　'+money(l.sum)+'</div>':'<p>尚無入庫紀錄</p>')+
- '<small>剩餘 '+g(x.qty)+' g　平均 '+x.avg.toFixed(4)+' 元／g</small>'+detail(x)+'</div>'
+ '<small>剩餘 '+g(x.qty)+' g　平均 '+x.avg.toFixed(4)+' 元／g</small>'+btn('庫存校正','correctStock('+db.items.indexOf(x)+')','fixStock')+detail(x)+'</div>'
 }
 function goBuy(i,m=false){if(model.rows.some(r=>r.id&&+r.qty!==item(r.id).qty)&&!confirm('放棄未儲存的庫存調整？'))return;closeSheet();m?classify(i):buy(i)}
 function inputFor(obj,k,t,i,txt=false,ph=''){
@@ -126,6 +126,7 @@ function addSpec(){model.rows.push({color:'',price:'',w:'',n:1,limit:0});editShe
 function dropSpec(i){if(model.rows[i].id&&!confirm('儲存後將移至已刪除毛線，保留歷史紀錄。'))return
 let y=$('.inside').scrollTop;model.rows.splice(i,1);editSheet();$('.inside').scrollTop=y}
 function commitSheet(del=false){
+ if(openMode==='correct')return commitCorrection()
  if(openMode==='lot')return saveLot()
  let s=model.title.trim(),all=groups(),rows=del?[]:model.rows
  if(del){if(!confirm('刪除「'+selected+'」和底下所有顏色？毛線可在已刪除清單還原。'))return}
@@ -272,7 +273,7 @@ function historyView(){
  }).join(''):'<section>還沒有成品。到作品試算完成第一件作品，就會出現在這裡。<p>'+btn('前往作品試算','show(0)','main')+'</p></section>')
 }
 function inventoryHistory(){
- const rows=db.log.map(l=>l.kind==='work'?'':'<div class=line><small>'+stamp(l)+' · '+(l.kind==='buy'?'進貨':'盤點')+'</small>'+(l.kind==='adjust'?pair(esc(l.name),Number(l.old)+' → '+Number(l.qty)+' g'):pair(esc(l.name)+' ＋'+g(l.n*l.w)+' g',money(l.sum)))+'</div>').join('')
+ const rows=db.log.map(l=>l.kind==='work'?'':'<div class=line><small>'+stamp(l)+' · '+(l.kind==='buy'?'進貨':l.correction?'庫存校正':'盤點')+'</small>'+(l.kind==='adjust'?pair(esc(l.name),Number(l.old)+' → '+Number(l.qty)+' g'):pair(esc(l.name)+' ＋'+g(l.n*l.w)+' g',money(l.sum)))+'</div>').join('')
  return '<section><div class=row><h3>進貨紀錄</h3>'+(db.log.length&&db.log[0].kind!=='work'?btn('撤銷最近一筆','undo()'):'')+'</div>'+(rows||'目前尚無進貨紀錄。')+'</section>'
 }
 function editWork(i){
@@ -428,7 +429,7 @@ async function backup(full=false){
  try{
   const data=structuredClone(db),blob=full?(await bundle(data)).full:plain(data)
   const a=document.createElement('a');a.href=URL.createObjectURL(blob)
-  a.download='毛線小鎮-v9-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
+  a.download='毛線小鎮-v10-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }catch{alert('備份未完成，請確認照片能正常讀取。')}
 }
@@ -519,9 +520,59 @@ function replay(log,x,start,qty,avg){
    qty=g(qty+a.n*a.w)
   }else if(a.kind==='adjust'&&a.id===x.id){
    if(!qty&&!avg&&a.qty>0&&!log.slice(j+1).some(z=>z.kind==='buy'&&z.id===x.id))return alert('後續有盤點庫存，請保留進貨成本資料。')
-   a.old=qty;qty=a.qty
+   a.old=qty
+   if(a.correction==='deduct')a.qty=g(qty-a.amount)
+   qty=a.qty
   }else if(a.kind==='work')qty=g(qty-(a.need[x.id]||0))
   if(qty<0||!Number.isFinite(qty+avg))return alert('這項變更會讓庫存不足或成本異常，已保留原紀錄。')
  }
  return {qty,avg}
+}
+
+let correctionOrigin
+function correctStock(i=-1){
+ correctionOrigin=i<0?null:db.items[i]
+ openMode='correct'
+ const picker=i<0?'<label>毛線與色號<select id="checkYarn" onchange="resetCheck()"><option value="">請選擇毛線</option>'+options('')+'</select></label>':'<h3>'+esc(correctionOrigin.name)+'</h3>'
+ panel('庫存校正',picker+
+ '<label>校正方式<select id="checkMode" onchange="resetCheck()"><option value="remain">填入實際剩餘重量</option><option value="deduct">扣除已用重量</option></select></label>'+
+ '<label><span id="checkLabel"></span><input type="number" inputmode="decimal" min="0" step="any" id="checkAmount" placeholder="請輸入克數" oninput="previewCheck()"></label>'+
+ '<div id="checkResult" aria-live="polite"></div><small>只扣庫存，不建立成品、不列支出。原進價和每克均價不變。需要增加重量請用補貨或編輯類別詳情。</small>',
+ btn('確認校正','commitCorrection()','main'))
+ resetCheck()
+}
+function resetCheck(){
+ $('#checkAmount').value=''
+ $('#checkLabel').textContent=$('#checkMode').value==='remain'?'秤重後剩下多少（g）':'要扣掉多少（g）'
+ previewCheck()
+}
+function previewCheck(){
+ const x=correctionOrigin||item($('#checkYarn').value),out=$('#checkResult')
+ if(!x){out.textContent='請先選擇要校正的毛線';return}
+ const mode=$('#checkMode').value,v=$('#checkAmount').value,n=Number(v)
+ const qty=g(mode==='remain'?n:x.qty-n),amount=g(x.qty-qty)
+ let error=x.qty===0?'目前已無庫存':v===''?'請輸入重量':!Number.isFinite(n)||n<0||n>x.qty?'請輸入 0 到 '+g(x.qty)+' g 之間的重量':amount<=0?'沒有要扣除的重量':''
+ out.innerHTML=pair('目前庫存',g(x.qty)+' g')+(error?'<p class=warn>'+error+'</p>':pair('本次扣除','−'+amount+' g')+pair('校正後剩餘',qty+' g'))
+ if(!error)return {x,qty,amount,mode}
+}
+function leaveCorrection(){
+ const x=correctionOrigin
+ openMode='view'
+ if(!x)return $('#sheet').close()
+ openCategory(groups().indexOf(group(x)))
+ document.querySelectorAll('#sheet .spec')[members(selected).indexOf(x)]?.scrollIntoView({block:'nearest'})
+}
+function commitCorrection(){
+ const check=previewCheck()
+ if(!check)return
+ const {x,qty,amount,mode}=check
+ if(!confirm('「'+x.name+'」扣除 '+amount+' g，剩餘 '+qty+' g。確定校正？'))return
+ const entry={kind:'adjust',correction:mode,date:today(),time:clock(),id:x.id,name:x.name,old:x.qty,qty,amount}
+ try{
+  if(localStorage.getItem(key)!==raw)return alert('其他頁面已更新，請先重新整理。')
+  const s=JSON.stringify({...db,items:db.items.map(y=>y===x?{...y,qty}:y),log:[entry,...db.log]})
+  localStorage.setItem(key,s);raw=s
+ }catch{return alert('未儲存，請確認手機剩餘空間。')}
+ x.qty=qty;db.log.unshift(entry)
+ show();leaveCorrection();toast('已扣除 '+amount+' g，剩下 '+qty+' g')
 }
