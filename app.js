@@ -73,7 +73,7 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v11',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v12',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
  '<p>'+btn('＋ 批次進貨','buy()','add')+(db.items.length?btn('庫存校正','correctStock()','fixStock'):'')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
@@ -86,8 +86,7 @@ function cards(){
 return '<div class=cardlist>'+groups().map((s,j)=>{
 let a=members(s),low=a.filter(x=>x.limit>0&&x.qty<=x.limit).length
 return '<div class="row tile"><button class=grip aria-label="長按拖曳類別" oncontextmenu="return false" onpointerdown="drag(event,true,'+j+')">⠿</button><button class="row openCard" onclick="openCategory('+j+')"><img src="orange-180.png" width="52" alt=""><span>'+esc(s)+'<small>'+a.length+' 色 · '+g(sumBy(a,x=>x.qty))+' g'+(low?' · '+low+' 色低量':'')+'</small></span>›</button></div>'
-}).join('')+'</div>'+(!groups().length?'<section>先建立毛線類別，例如帕司達 S802，再加入不同色號。</section>':'')+
-(db.bin?.length?'<section><details><summary>已刪除毛線（'+db.bin.length+'）</summary>'+db.bin.map((x,i)=>'<p class=row>'+esc(x.name)+btn('還原','revive('+i+')')+'</p>').join('')+'</details></section>':'')
+}).join('')+'</div>'+(!groups().length?'<section>先建立毛線類別，例如帕司達 S802，再加入不同色號。</section>':'')
 }
 function panel(title,html,foot){
  let el=$('#sheet')
@@ -129,13 +128,13 @@ function editSheet(){
  btn('＋ 新增毛線規格','addSpec()','add')+(selected?'<p>'+btn('刪除整個類別','commitSheet(true)','danger')+'</p>':''),btn(selected?'儲存變更':'建立類別','commitSheet()','main'))
 }
 function addSpec(){model.rows.push({color:'',price:'',w:'',n:1,limit:0});editSheet();$('.inside').scrollTop=$('.inside').scrollHeight}
-function dropSpec(i){if(model.rows[i].id&&!confirm('儲存後將移至已刪除毛線，保留歷史紀錄。'))return
+function dropSpec(i){if(model.rows[i].id&&!confirm('確定要從庫存移除此色號？儲存後生效。'))return
 let y=$('.inside').scrollTop;model.rows.splice(i,1);editSheet();$('.inside').scrollTop=y}
 function commitSheet(del=false){
  if(openMode==='correct')return commitCorrection()
  if(openMode==='lot')return saveLot()
  let s=model.title.trim(),all=groups(),rows=del?[]:model.rows
- if(del){if(!confirm('刪除「'+selected+'」和底下所有顏色？毛線可在已刪除清單還原。'))return}
+ if(del){if(!confirm('刪除「'+selected+'」和底下所有顏色？'))return}
  else if(!s||s!==selected&&all.includes(s))return alert('請輸入不同的類別名稱')
  let names=new Set(),valid=v=>v!==''&&Number.isFinite(+v)&&+v>=0
  if(!del&&((model.price!==''&&!valid(model.price))||(model.w!==''&&!(+model.w>0))))return alert('請檢查預設進價與重量')
@@ -169,6 +168,11 @@ function commitSheet(del=false){
  Object.assign(x,{series:s,color,name,limit:+r.limit})
  }}
  closeSheet();save();show();toast(del?'已刪除類別':'已儲存')
+}
+function recoverNeeded(ids){
+ const i=(db.bin||[]).findIndex(x=>ids.includes(x.id))
+ if(i<0||editing)return alert('找不到原線材，無法調整庫存。')
+ if(confirm('這筆紀錄需要「'+db.bin[i].name+'」。要將它放回庫存嗎？完成後請再操作一次。'))revive(i)
 }
 function revive(i){
  let a=db.bin[i]
@@ -257,11 +261,11 @@ function drag(e,series,i){
  if(active&&a.type==='pointerup')reorder(series,i,j)
  }
 }
-function undo(){let l=db.log[0];if((l.kind==='work'?Object.keys(l.need):[l.id]).some(id=>!item(id)))return alert('請先還原已刪除的毛線');if(confirm('撤銷最近一筆並回復庫存？'))change(()=>{
+function undo(){let l=db.log[0];if((l.kind==='work'?Object.keys(l.need):[l.id]).some(id=>!item(id)))return recoverNeeded(l.kind==='work'?Object.keys(l.need):[l.id]);if(confirm('撤銷最近一筆並回復庫存？'))change(()=>{
 if(l.kind==='buy'){Object.assign(item(l.id),{avg:l.before.avg,qty:l.before.qty});if(!l.before.qty&&!l.before.avg&&!db.log.slice(1).some(a=>a.id===l.id)&&!db.draft.lines.some(a=>a.id===l.id))db.items=db.items.filter(a=>a.id!==l.id)}
 else if(l.kind==='adjust')item(l.id).qty=l.old;else for(let [id,q] of Object.entries(l.need))item(id).qty=g(item(id).qty+q)
 db.log.shift()})}
-function reuse(i){if(db.log[i].d.lines.some(l=>l.id&&!item(l.id)))return alert('請先還原作品使用的毛線');if(confirm('以這份紀錄取代草稿？庫存線材會套用最新均價。'))change(()=>{db.draft=structuredClone(db.log[i].d);page=0;scrollTo(0,0)})}
+function reuse(i){if(db.log[i].d.lines.some(l=>l.id&&!item(l.id)))return recoverNeeded(db.log[i].d.lines.map(a=>a.id));if(confirm('以這份紀錄取代草稿？庫存線材會套用最新均價。'))change(()=>{db.draft=structuredClone(db.log[i].d);page=0;scrollTo(0,0)})}
 function historyView(){
  const works=db.log.filter(l=>l.kind==='work')
  return hero('製作成品',works.length+' 件','含人工總成本',money(sumBy(works,l=>l.total)))+(works.length?'<small class=hint>點照片可放大或更換，點作品名稱看明細。</small>':'')+
@@ -284,7 +288,7 @@ function inventoryHistory(){
 }
 function editWork(i){
  const l=db.log[i]
- if(l.d.lines.some(a=>a.id&&!item(a.id)))return alert('請先還原已刪除的毛線')
+ if(l.d.lines.some(a=>a.id&&!item(a.id)))return recoverNeeded(l.d.lines.map(a=>a.id))
  editing={i,original:db.draft,prices:new Map(l.d.lines.map((a,j)=>[a.id,l.lines[j].a]))}
  db.draft={...structuredClone(l.d),made:l.date}
  page=0;show();scrollTo(0,0)
@@ -300,7 +304,7 @@ function revise(i,z){
   const diff=(old.need[id]||0)-(z?.need[id]||0)
   if(!diff)continue
   const x=item(id)
-  if(!x)return alert('請先還原已刪除的毛線')
+  if(!x)return recoverNeeded([id])
   let {qty,avg}=x
   // Undo later events on a copy to recover stock immediately after this work.
   for(let j=0;j<i;j++){
@@ -435,7 +439,7 @@ async function backup(full=false){
  try{
   const data=structuredClone(db),blob=full?(await bundle(data)).full:plain(data)
   const a=document.createElement('a');a.href=URL.createObjectURL(blob)
-  a.download='毛線小鎮-v11-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
+  a.download='毛線小鎮-v12-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }catch{alert('備份未完成，請確認照片能正常讀取。')}
 }
