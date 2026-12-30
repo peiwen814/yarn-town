@@ -23,8 +23,14 @@ function quick(i){
 return '<div class=quick>'+db.items.slice(0,3).map((x,j)=>btn(esc(x.name),'selectLine('+i+',db.items['+j+'].id)')).join('')+'</div>'
 }
 function selectLine(i,id){change(()=>db.draft.lines[i].id=id)}
+function hookInfo(d){
+ const no=String(d.hookNo??'').trim(), mm=String(d.hookMm??'').trim()
+ const size=[no,mm&&!/mm|毫米/i.test(mm)?mm+' mm':mm].filter(Boolean).join(' · ')
+ return size?'<small style="overflow-wrap:anywhere">鉤針 '+esc(size)+'</small>':''
+}
 function draftView(){let d=db.draft
 return '<div id=summary></div><section><div class=row><h3>'+(editing?'修改成品':'作品試算')+'</h3>'+(editing?btn('取消修改','endEdit()'):btn('＋ 新作品','resetDraft()'))+'</div>'+(editing?field('made','製作日期',d,'','date')+'<small>原線材沿用製作時單價，新增線材採目前均價。日期僅供記錄，扣庫存依原登記順序。</small>':'')+field('name','作品名稱',d,'','text')+
+'<div class=grid>'+field('hookNo','鉤針號數（選填）',d,'','text').replace('<input','<input placeholder="例如 5/0"')+field('hookMm','針徑 mm（選填）',d,'','text').replace('<input','<input inputmode="decimal" placeholder="例如 3.0"')+'</div>'+
 d.lines.map((l,i)=>'<div class=line><div class=row><b><i class=dot style="background:'+['#eb9582','#81b8c8','#d6ae60'][i%3]+'"></i>線材 '+(i+1)+'</b>'+(d.lines.length>1?btn('移除','change(()=>db.draft.lines.splice('+i+',1))'):'')+'</div><select aria-label="選擇線材" onchange="selectLine('+i+',this.value)"><option value="">手動輸入價格</option>'+options(l.id)+'</select>'+quick(i)+(l.id?'<small>庫存均價 '+(editing?.prices.get(l.id)??item(l.id).avg).toFixed(4)+' 元／g</small>':field('name','線材名稱或色號',l,i,'text')+'<div class=grid>'+field('price','每卷價格（元）',l,i)+field('weight','每卷重量（g）',l,i)+'</div>')+'<div class=row>'+field('use','實際用量（g）',l,i)+'<b id=l'+i+'></b></div></div>').join('')+btn('＋ 新增一款毛線','change(()=>db.draft.lines.push(blank()))','add')+'<p><small>常用線材可先到「毛線庫存」記進貨，再從上方選用。</small></p></section>'+
 '<section><details><summary>配件、耗損與雜支</summary>'+fields([['loss','額外耗損 %'],['zip','拉鍊'],['thread','縫線'],['parts','五金與裝飾'],['pack','包裝'],['misc','其他雜支']])+'<small>耗損只加計成本。庫存依實際用量扣重，若已含線頭請填 0%。</small></details></section>'+
 '<section><h3>工時與售價</h3>'+fields([['sale','試賣價（元）'],['min','製作時間（分）'],['wage','時薪（元）'],['markup','成本加成 %'],['rate','通路抽成 %'],['fixed','固定手續費']])+'<div class=row>'+['現金','LINE Pay','蝦皮'].map((t,i)=>btn(t,'change(()=>db.draft.rate='+[0,2.31,7][i]+')')).join('')+'</div><small>費率為試算值，可自行修改。</small></section><section id=result></section>'+btn(editing?'儲存成品修改':'完成作品並記錄用量','finish()','main')}
@@ -56,7 +62,7 @@ let msg=''
 for(let [id,q] of Object.entries(z.need)){let x=item(id);if(q>x.qty+1e-8)return alert(x.name+' 庫存不足，請先補貨');msg+='\n'+x.name+' −'+g(q)+'g'}
 if(confirm('儲存「'+d.name+'」？只扣庫存選取的線材。'+msg))change(()=>{
 for(let [id,q] of Object.entries(z.need))item(id).qty=Math.max(0,g(item(id).qty-q))
-db.log.unshift({kind:'work',workId:uid(),date:today(),d,...z});db.draft={...d,name:'',lines:[blank()]};page=2;scrollTo(0,0)})
+db.log.unshift({kind:'work',workId:uid(),date:today(),d,...z});db.draft={...d,name:'',hookNo:'',hookMm:'',lines:[blank()]};page=2;scrollTo(0,0)})
 }
 let sorting=false
 const group=x=>x.series||'未分類', groups=()=>[...new Set([...(db.order||[]),...db.items.map(group)])], members=s=>db.items.filter(x=>group(x)===s)
@@ -67,7 +73,7 @@ function totals(xs){
  return '<div class=totals><span>累計進貨結算<b>'+money(paid)+'</b></span><span>剩餘庫存成本<b>'+money(worth)+'</b></span><span>剩餘重量<b>'+g(qty)+' g</b></span></div><small>庫存平均成本　'+(qty?(worth/qty).toFixed(4)+' 元／g':'—')+'</small>'
 }
 function stock(){
- return hero('毛線小鎮 · v10',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
+ return hero('毛線小鎮 · v11',groups().length+' 類 / '+db.items.length+' 色','剩餘總重',g(sumBy(db.items,x=>x.qty))+' g')+
  '<section><div class=row>'+btn('＋ 新增類別','openCategory()','main')+btn(sorting?'完成排序':'調整排序','sorting=!sorting;show()')+'</div><div id=form></div>'+
  (sorting?'<p>按住左側把手再上下拖曳，也可點箭頭。先排系列，再跨系列排常用色。調整系列時會將同系列色號排在一起，試算選單會跟著更新。</p>'+orderList(true)+orderList(false):
  '<p>'+btn('＋ 批次進貨','buy()','add')+(db.items.length?btn('庫存校正','correctStock()','fixStock'):'')+'</p><small>長按左側 ⠿ 上下拖曳類別，試算選單會同步排序。點選類別查看或修改進貨明細。相同系列可一次登記多色，補貨時會帶入上次的價格和重量。</small></p>'+totals(db.items))+'</section>'+
@@ -262,7 +268,7 @@ function historyView(){
  (works.length?db.log.map((l,i)=>{
  if(l.kind!=='work')return ''
  const d=l.d
- return '<section class=product>'+photoHead(l,i)+'<details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g</small><span class="row cash">材料＋雜支<strong>'+money(l.base)+'</strong></span><small class=row>含人工總成本<b>'+money(l.total)+'</b></small></summary>'+
+ return '<section class=product>'+photoHead(l,i)+'<details><summary>'+esc(d.name)+'<small>'+esc(l.date)+'　·　'+g(l.G)+' g</small>'+hookInfo(d)+'<span class="row cash">材料＋雜支<strong>'+money(l.base)+'</strong></span><small class=row>含人工總成本<b>'+money(l.total)+'</b></small></summary>'+
  '<h3>材料與雜支明細</h3>'+l.lines.map(a=>pair(esc(a.name)+' · '+g(a.u)+' g',money(a.u*a.a))).join('')+
  pair('額外耗損',+d.loss+'%')+[['拉鍊','zip'],['縫線','thread'],['五金與裝飾','parts'],['包裝','pack'],['其他雜支','misc']].map(([t,k])=>pair(t,money(+d[k]))).join('')+
  '<div class="costBand supplies">'+pair('材料＋雜支小計',money(l.base))+'</div>'+
@@ -429,7 +435,7 @@ async function backup(full=false){
  try{
   const data=structuredClone(db),blob=full?(await bundle(data)).full:plain(data)
   const a=document.createElement('a');a.href=URL.createObjectURL(blob)
-  a.download='毛線小鎮-v10-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
+  a.download='毛線小鎮-v11-'+(full?'完整':'一般')+'-'+today()+(full?'.ytown':'.json')
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }catch{alert('備份未完成，請確認照片能正常讀取。')}
 }
